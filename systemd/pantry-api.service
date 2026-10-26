@@ -1,0 +1,16 @@
+[Unit]
+Description=Smart Pantry web app and API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__
+Environment=PYTHONUNBUFFERED=1
+ExecStart=__DIR__/.venv/bin/python -m pantry.api
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+[Unit]
+Description=Smart Pantry scanner (camera, motion gate, barcode + YOLO)
+After=sound.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+SupplementaryGroups=video audio
+WorkingDirectory=__DIR__
+Environment=PYTHONUNBUFFERED=1
+ExecStart=__DIR__/.venv/bin/python -m pantry.scanner
+Restart=always
+RestartSec=3
+# Leave headroom for the web server and the OS; the scanner is the heavy process.
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

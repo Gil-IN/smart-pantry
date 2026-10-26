@@ -1,0 +1,9 @@
+{
+  "name": "Smart Pantry",
+  "short_name": "Pantry",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e9f0ee",
+  "theme_color": "#16302b",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

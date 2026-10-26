@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+# model weights / exports
+*.pt
+*.onnx
+*_ncnn_model/
+*_openvino_model/
+runs/
+.pytest_cache/
+.DS_Store

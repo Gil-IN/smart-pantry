@@ -1,0 +1,2 @@
+# Produce recognition (YOLOv8n). Pulls PyTorch; on a Pi 4/5 (64-bit OS) expect a long install.
+ultralytics>=8.1

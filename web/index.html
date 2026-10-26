@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e9f0ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1f1c" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Pantry</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="top-row">
+      <h1 class="brand">Pantry</h1>
+      <button class="scanner-pill" id="scannerPill" type="button" aria-label="Scanner status and settings">
+        <span class="dot" aria-hidden="true"></span><span id="scannerText">Connecting…</span>
+      </button>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" class="tab" id="tabFridge" aria-selected="true" data-view="fridge">Fridge <span class="count" id="fridgeCount"></span></button>
+      <button role="tab" class="tab" id="tabStats" aria-selected="false" data-view="stats">Waste report</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="viewFridge" class="view" aria-labelledby="tabFridge">
+      <p class="hint" id="swipeHint">Swipe right when you ate it, left when it went in the bin. Tap for details.</p>
+      <div class="grid" id="grid" aria-live="polite"></div>
+      <div class="empty" id="empty" hidden>
+        <div class="empty-art" aria-hidden="true">🥕</div>
+        <h2>Your fridge is empty</h2>
+        <p>Hold a groceries item in front of the scanner. You'll hear a ding when it's saved, and it shows up here.</p>
+        <button class="btn ghost" type="button" data-open="addDialog">Add an item by hand</button>
+      </div>
+    </section>
+
+    <section id="viewStats" class="view" hidden aria-labelledby="tabStats">
+      <div class="stat-hero" id="statHero"></div>
+      <h2 class="section-title">Last six months</h2>
+      <div class="bars" id="bars"></div>
+      <h2 class="section-title">Wasted most this month</h2>
+      <ol class="top-wasted" id="topWasted"></ol>
+    </section>
+  </main>
+
+  <div class="dock">
+    <button class="fab-add" type="button" data-open="addDialog" aria-label="Add an item by hand">+</button>
+    <button class="chef" id="chefBtn" type="button">
+      <span class="chef-icon" aria-hidden="true">👩‍🍳</span>
+      <span id="chefText">Ideas for what to cook</span>
+    </button>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toastText"></span>
+    <button type="button" id="toastAction" hidden>Undo</button>
+  </div>
+
+  <!-- item details -->
+  <dialog id="itemDialog" class="sheet">
+    <form method="dialog" class="sheet-body" id="itemForm">
+      <div class="sheet-media" id="itemMedia"></div>
+      <label class="field">Name<input name="name" id="itemName" maxlength="80" required></label>
+      <div class="field-row">
+        <label class="field">Days left<input name="days_left" id="itemDays" type="number" step="0.5" min="0"></label>
+        <label class="field">Quantity<input name="quantity" id="itemQty" type="number" min="1" step="1"></label>
+      </div>
+      <p class="meta" id="itemMeta"></p>
+      <div class="actions">
+        <button class="btn eat" value="consume" type="submit">Eaten</button>
+        <button class="btn waste" value="waste" type="submit">Wasted</button>
+      </div>
+      <div class="actions secondary">
+        <button class="btn ghost" value="save" type="submit">Save changes</button>
+        <button class="btn ghost danger" value="discard" type="submit" title="Removes it without counting it as eaten or wasted">Delete mis-scan</button>
+        <button class="btn ghost" value="close" type="submit" formnovalidate>Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- manual add -->
+  <dialog id="addDialog" class="sheet">
+    <form method="dialog" class="sheet-body" id="addForm">
+      <h2>Add an item</h2>
+      <label class="field">Name<input name="name" maxlength="80" required placeholder="e.g. Tomato"></label>
+      <div class="field-row">
+        <label class="field">Keeps for (days)<input name="days" type="number" min="0.5" step="0.5" placeholder="auto"></label>
+        <label class="field">Quantity<input name="quantity" type="number" min="1" step="1" value="1"></label>
+      </div>
+      <div class="actions">
+        <button class="btn primary" value="add" type="submit">Add to fridge</button>
+        <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- recipes -->
+  <dialog id="chefDialog" class="sheet tall">
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2>Cook before it spoils</h2>
+        <button class="btn ghost small" type="button" data-close>Close</button>
+      </div>
+      <p class="meta" id="chefMeta"></p>
+      <div id="recipes"></div>
+      <button class="btn ghost" type="button" id="chefAgain">Suggest different recipes</button>
+    </div>
+  </dialog>
+
+  <!-- settings / scanner -->
+  <dialog id="settingsDialog" class="sheet tall">
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2>Scanner</h2>
+        <button class="btn ghost small" type="button" data-close>Close</button>
+      </div>
+      <dl class="status-list" id="statusList"></dl>
+      <img class="preview" id="preview" alt="Live camera view with motion overlay" hidden>
+      <h2>Pantry staples</h2>
+      <p class="meta">Things you always have. The recipe ideas can use them freely.</p>
+      <ul class="chips" id="staples"></ul>
+      <form class="inline-add" id="stapleForm">
+        <input name="name" placeholder="Add a staple, e.g. butter" maxlength="40" required aria-label="New staple">
+        <button class="btn ghost small" type="submit">Add</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
