@@ -1,26 +1,49 @@
 #!/usr/bin/env bash
-# One-shot setup for Raspberry Pi OS Bookworm (64-bit). Run from the repo root:
-#   ./scripts/install.sh            # full install (barcodes + YOLO)
-#   SKIP_AI=1 ./scripts/install.sh  # barcodes only, much faster install
+# One-shot setup for Raspberry Pi OS Bookworm. Run from the repo root:
+#   ./scripts/install.sh            # barcodes + produce recognition (ONNX Runtime, no PyTorch)
+#   SKIP_AI=1 ./scripts/install.sh  # barcodes only
+#
+# Tested target: Raspberry Pi 3 Model B (1 GB) on the 64-bit OS. Also fine on Pi 4/5.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DIR="$PWD"
+ARCH="$(uname -m)"
+MODEL="$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || echo unknown)"
+echo "==> $MODEL ($ARCH)"
 
 echo "==> System packages"
 sudo apt-get update -y
-sudo apt-get install -y python3-venv python3-dev libzbar0 alsa-utils libgl1 libglib2.0-0 v4l-utils
+sudo apt-get install -y python3-venv python3-dev libzbar0 alsa-utils v4l-utils libgl1 libglib2.0-0
 
 echo "==> Python environment (.venv)"
-python3 -m venv .venv
-.venv/bin/pip install --upgrade pip wheel
-.venv/bin/pip install -r requirements.txt
-if [ "${SKIP_AI:-0}" != "1" ]; then
-  echo "==> YOLO (this pulls PyTorch and takes a while on a Pi)"
-  .venv/bin/pip install -r requirements-ai.txt
+if [ "$ARCH" = "armv7l" ] || [ "$ARCH" = "armv6l" ]; then
+  # 32-bit OS: PyPI has no OpenCV / ONNX Runtime wheels for 32-bit ARM. Use Debian's
+  # OpenCV and let the detector fall back to OpenCV's DNN module for YOLO.
+  echo "    32-bit OS detected. It works, but the 64-bit OS is faster and recommended."
+  sudo apt-get install -y python3-opencv python3-numpy
+  python3 -m venv --system-site-packages .venv
+  .venv/bin/pip install --upgrade pip wheel
+  grep -viE '^(opencv|numpy)' requirements.txt > /tmp/pantry-req.txt
+  .venv/bin/pip install -r /tmp/pantry-req.txt
+else
+  python3 -m venv .venv
+  .venv/bin/pip install --upgrade pip wheel
+  .venv/bin/pip install -r requirements.txt
+  if [ "${SKIP_AI:-0}" != "1" ]; then
+    echo "==> ONNX Runtime for YOLO (small, no PyTorch)"
+    .venv/bin/pip install -r requirements-ai.txt
+  fi
 fi
 
 [ -f .env ] || cp .env.example .env
-mkdir -p data
+mkdir -p data models
+
+if grep -q "Raspberry Pi 3" <<<"$MODEL"; then
+  echo "==> Pi 3 detected: applying low-memory settings to .env"
+  grep -q '^CAMERA_FPS=' .env || echo "CAMERA_FPS=10" >> .env
+  grep -q '^IDLE_FPS=' .env   || echo "IDLE_FPS=5" >> .env
+  grep -q '^SCAN_TIMEOUT=' .env || echo "SCAN_TIMEOUT=4.5" >> .env
+fi
 
 echo "==> Permissions for camera and audio"
 sudo usermod -aG video,audio "$USER"
@@ -39,6 +62,11 @@ sudo systemctl enable --now pantry-api pantry-scanner
 IP=$(hostname -I | awk '{print $1}')
 echo
 echo "Done. Open http://$IP:8000 on your phone (same Wi-Fi)."
-echo "Logs:   journalctl -u pantry-scanner -f"
-echo "Speaker test:  aplay -l   then set AUDIO_DEVICE in .env (e.g. plughw:1,0) and"
-echo "               sudo systemctl restart pantry-scanner"
+echo "Logs:          journalctl -u pantry-scanner -f"
+echo "Speaker:       aplay -l, then set AUDIO_DEVICE in .env (e.g. plughw:1,0)"
+if [ ! -f models/yolov8n.onnx ] && [ "${SKIP_AI:-0}" != "1" ]; then
+  echo
+  echo "Barcode scanning works now. For fruit/vegetable recognition, export"
+  echo "models/yolov8n.onnx on your laptop and copy it here — see models/README.md,"
+  echo "then: sudo systemctl restart pantry-scanner"
+fi

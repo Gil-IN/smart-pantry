@@ -1,0 +1,4 @@
+# Laptop / Colab only — NOT on the Pi. Used once by scripts/export_model.py
+# (and later for fine-tuning YOLOv8n on a produce dataset). Pulls PyTorch.
+ultralytics>=8.1
+onnx>=1.14

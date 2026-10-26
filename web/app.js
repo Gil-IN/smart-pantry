@@ -340,7 +340,8 @@ async function renderSettings() {
   const rows = [
     ["Status", sc.online ? (STATE_TEXT[sc.state] || sc.state) : "Offline"],
     ["Frame rate", sc.fps != null ? `${sc.fps} fps` : "–"],
-    ["Recogniser speed", sc.yolo_ms ? `${sc.yolo_ms} ms per frame` : (sc.yolo === false ? "Barcodes only" : "–")],
+    ["Recogniser speed", sc.yolo_ms ? `${sc.yolo_ms} ms per frame (${sc.yolo_backend})` : (sc.yolo === false ? "Barcodes only" : "–")],
+    ["CPU temperature", sc.cpu_temp != null ? `${sc.cpu_temp} °C${sc.cpu_temp >= 80 ? " — throttling, add a heatsink" : ""}` : "–"],
     ["Scanned since start", sc.scans ?? "–"],
     ["Barcode reader", (sc.barcode_backends || []).join(", ") || "–"],
     ["Recipe ideas from", s.llm_provider === "mock" ? "Built-in templates (no API key)" : s.llm_provider],

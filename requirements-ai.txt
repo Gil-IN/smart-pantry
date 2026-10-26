@@ -1,2 +1,4 @@
-# Produce recognition (YOLOv8n). Pulls PyTorch; on a Pi 4/5 (64-bit OS) expect a long install.
-ultralytics>=8.1
+# Produce recognition on the Pi: runs the exported YOLOv8n .onnx file.
+# ~15 MB, no PyTorch — fits a Raspberry Pi 3 (1 GB RAM). 64-bit OS required for the wheel;
+# on a 32-bit OS the detector falls back to OpenCV's DNN module automatically.
+onnxruntime>=1.16

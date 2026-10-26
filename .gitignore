@@ -9,6 +9,7 @@ data/
 # model weights / exports
 *.pt
 *.onnx
+models/*.json
 *_ncnn_model/
 *_openvino_model/
 runs/

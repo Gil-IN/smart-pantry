@@ -57,7 +57,7 @@ class StateMachineTest(unittest.TestCase):
         self.assertIn(Action.SCAN, actions)
 
     def test_gives_up_after_timeout(self):
-        actions, _ = run(self.sm, [(0.5, 0.2, 0.3), (4, 0.001, 0.3)])
+        actions, _ = run(self.sm, [(0.5, 0.2, 0.3), (6, 0.001, 0.3)])
         self.assertIn(Action.GIVE_UP, actions)
         self.assertEqual(actions.count(Action.GIVE_UP), 1)
         self.assertEqual(self.sm.state, State.COOLDOWN)

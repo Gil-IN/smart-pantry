@@ -1,7 +1,7 @@
 """Measure what each pipeline stage costs on *this* machine (run it on the Pi).
 
-    python scripts/benchmark.py                      # motion gate + barcode + YOLO (.pt)
-    python scripts/benchmark.py --models yolov8n.pt yolov8n_ncnn_model
+    python scripts/benchmark.py                      # motion gate + barcode + YOLO (ONNX)
+    python scripts/benchmark.py --imgsz 256          # try a smaller input on a Pi 3
     python scripts/benchmark.py --no-yolo
 
 Prints a Markdown table you can paste straight into the README. The point of
@@ -54,7 +54,7 @@ def timeit(fn, frames, warmup=3):
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--models", nargs="*", default=["yolov8n.pt"])
+    ap.add_argument("--models", nargs="*", default=["models/yolov8n.onnx"])
     ap.add_argument("--imgsz", type=int, default=320)
     ap.add_argument("--frames", type=int, default=40)
     ap.add_argument("--no-yolo", action="store_true")
@@ -75,11 +75,11 @@ def main() -> None:
         from pantry.vision.detector import ProduceDetector
         for m in args.models:
             try:
-                det = ProduceDetector(m, imgsz=args.imgsz).load()
+                det = ProduceDetector(m, imgsz=args.imgsz, root=Path(__file__).resolve().parent.parent).load()
             except Exception as exc:
                 print(f"skipping {m}: {exc}", file=sys.stderr)
                 continue
-            rows.append((f"YOLOv8n `{m}` @ {args.imgsz}", *timeit(det.detect, frames[:20])))
+            rows.append((f"YOLOv8n `{Path(m).name}` via {det.backend}", *timeit(det.detect, frames[:20])))
 
     t1 = cpu_temp()
     print(f"\n**{board()}**" + (f" — CPU {t0:.0f} °C → {t1:.0f} °C" if t0 and t1 else "") + "\n")

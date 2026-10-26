@@ -18,7 +18,7 @@ import numpy as np
 
 from . import db
 from .audio import Speaker
-from .config import Config, load
+from .config import ROOT, Config, load
 from .services.registry import Registry
 from .vision.barcode import BarcodeReader
 from .vision.camera import Camera
@@ -28,6 +28,15 @@ from .vision.state_machine import Action, ScannerStateMachine, State, Thresholds
 
 log = logging.getLogger("pantry.scanner")
 PREVIEW_PATH = Path("/dev/shm/pantry_live.jpg") if Path("/dev/shm").is_dir() else None
+THERMAL = Path("/sys/class/thermal/thermal_zone0/temp")
+
+
+def cpu_temp() -> float | None:
+    """SoC temperature in °C. A Pi 3 starts throttling its clock at ~80 °C."""
+    try:
+        return round(int(THERMAL.read_text()) / 1000, 1)
+    except (OSError, ValueError):
+        return None
 
 STATE_COLORS = {State.IDLE: (120, 120, 120), State.MOTION: (0, 200, 255),
                 State.SCANNING: (255, 120, 0), State.COOLDOWN: (0, 200, 0)}
@@ -40,7 +49,8 @@ class Scanner:
         self.motion = MotionDetector(cfg.motion_width, cfg.pixel_threshold)
         self.sm = ScannerStateMachine(Thresholds.from_config(cfg))
         self.barcodes = BarcodeReader()
-        self.detector = ProduceDetector(cfg.yolo_model, cfg.yolo_imgsz, cfg.yolo_conf) if use_yolo else None
+        self.detector = (ProduceDetector(cfg.yolo_model, cfg.yolo_imgsz, cfg.yolo_conf, root=ROOT)
+                         if use_yolo else None)
         self.registry = Registry(cfg)
         self.speaker = Speaker(cfg.sounds_dir, cfg.audio_device, cfg.audio_enabled)
         self.status_conn = db.open_db(cfg.db_path)
@@ -52,8 +62,29 @@ class Scanner:
         self.stats = {"scans": 0, "fps": 0.0, "loop_ms": 0.0}
 
     # ------------------------------------------------------------------ identify
+    @staticmethod
+    def roi(frame: np.ndarray, bbox, pad: float = 0.15) -> tuple[np.ndarray, int, int]:
+        """Region of interest from the motion gate: decode/detect only where the object is.
+
+        On a Pi 3 this is the difference between ~100 ms and ~30 ms per barcode
+        attempt, and YOLO sees the item larger at the same input size.
+        """
+        H, W = frame.shape[:2]
+        if not bbox:
+            return frame, 0, 0
+        x, y, w, h = bbox
+        if w * h > 0.6 * W * H:  # object fills the view anyway
+            return frame, 0, 0
+        px, py = int(w * pad) + 16, int(h * pad) + 16
+        x0, y0 = max(0, x - px), max(0, y - py)
+        x1, y1 = min(W, x + w + px), min(H, y + h + py)
+        return frame[y0:y1, x0:x1], x0, y0
+
     def identify(self, frame: np.ndarray, reading: MotionReading) -> bool:
-        hits = self.barcodes.read(frame)
+        roi, ox, oy = self.roi(frame, reading.presence_bbox)
+        hits = self.barcodes.read(roi)
+        if not hits and roi is not frame:
+            hits = self.barcodes.read(frame)  # bbox can clip a barcode at the edge of the item
         if hits:
             for h in hits:
                 item_id = self.registry.register_barcode(h.code, frame, reading.presence_bbox)
@@ -62,7 +93,7 @@ class Scanner:
             return True
 
         if self.detector and self.detector.ready:
-            dets = self.detector.detect(frame)
+            dets = [d.shifted(ox, oy) for d in self.detector.detect(roi)]
             if not dets:
                 self._vote_label, self._vote_count = None, 0
                 return False
@@ -172,6 +203,8 @@ class Scanner:
             "barcode_backends": self.barcodes.backends,
             "yolo": bool(self.detector),
             "last_item": self.last_item,
+            "yolo_backend": self.detector.backend if self.detector else None,
+            "cpu_temp": cpu_temp(),
             "pid": os.getpid(),
         })
 

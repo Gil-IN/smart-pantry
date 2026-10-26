@@ -54,7 +54,7 @@ class Config:
     camera_index: int = field(default_factory=lambda: _env("CAMERA_INDEX", 0))
     camera_width: int = field(default_factory=lambda: _env("CAMERA_WIDTH", 1280))
     camera_height: int = field(default_factory=lambda: _env("CAMERA_HEIGHT", 720))
-    camera_fps: int = field(default_factory=lambda: _env("CAMERA_FPS", 15))
+    camera_fps: int = field(default_factory=lambda: _env("CAMERA_FPS", 10))
 
     # ---- motion gate -----------------------------------------------------
     # Frames are downscaled to this width before any motion math (cheap).
@@ -74,17 +74,18 @@ class Config:
     settle_seconds: float = field(default_factory=lambda: _env("SETTLE_SECONDS", 0.35))
     # How long the counter must be empty again before re-arming (seconds).
     clear_seconds: float = field(default_factory=lambda: _env("CLEAR_SECONDS", 0.6))
-    # Max time spent trying to identify one object (seconds).
-    scan_timeout: float = field(default_factory=lambda: _env("SCAN_TIMEOUT", 2.5))
+    # Max time spent trying to identify one object (seconds). Pi 3 YOLO needs ~2 frames.
+    scan_timeout: float = field(default_factory=lambda: _env("SCAN_TIMEOUT", 4.0))
     # If an item is left in view this long after a scan, absorb it into the background.
     cooldown_timeout: float = field(default_factory=lambda: _env("COOLDOWN_TIMEOUT", 20.0))
     # Background learning rate while idle (0..1).
     background_alpha: float = field(default_factory=lambda: _env("BACKGROUND_ALPHA", 0.05))
     # Loop rate while idle — keeps CPU low (frames per second).
-    idle_fps: float = field(default_factory=lambda: _env("IDLE_FPS", 8.0))
+    idle_fps: float = field(default_factory=lambda: _env("IDLE_FPS", 6.0))
 
     # ---- detection -------------------------------------------------------
-    yolo_model: str = field(default_factory=lambda: _env("YOLO_MODEL", "yolov8n.pt"))
+    # .onnx → ONNX Runtime, no PyTorch (default, required on a Pi 3). .pt / *_ncnn_model → Ultralytics.
+    yolo_model: str = field(default_factory=lambda: _env("YOLO_MODEL", "models/yolov8n.onnx"))
     yolo_imgsz: int = field(default_factory=lambda: _env("YOLO_IMGSZ", 320))
     yolo_conf: float = field(default_factory=lambda: _env("YOLO_CONF", 0.45))
     # Save a crop + register "Unknown item" when nothing could be identified.
