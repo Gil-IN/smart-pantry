@@ -11,9 +11,20 @@ ARCH="$(uname -m)"
 MODEL="$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || echo unknown)"
 echo "==> $MODEL ($ARCH)"
 
+# Debian 13 "Trixie" renamed some libraries (64-bit time_t transition on 32-bit ARM):
+# libzbar0 -> libzbar0t64, libglib2.0-0 -> libglib2.0-0t64. Pick whichever exists.
+pick() {
+  for p in "$@"; do
+    if apt-cache policy "$p" 2>/dev/null | grep -q 'Candidate: [0-9]'; then echo "$p"; return; fi
+  done
+  echo "    warning: none of [$*] is available" >&2
+}
+
 echo "==> System packages"
 sudo apt-get update -y
-sudo apt-get install -y python3-venv python3-dev libzbar0 alsa-utils v4l-utils libgl1 libglib2.0-0
+PKGS="python3-venv python3-dev alsa-utils v4l-utils $(pick libzbar0t64 libzbar0) $(pick libgl1) $(pick libglib2.0-0t64 libglib2.0-0)"
+echo "    installing: $PKGS"
+sudo apt-get install -y $PKGS
 
 echo "==> Python environment (.venv)"
 if [ "$ARCH" = "armv7l" ] || [ "$ARCH" = "armv6l" ]; then
