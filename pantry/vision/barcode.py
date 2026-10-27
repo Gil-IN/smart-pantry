@@ -58,6 +58,17 @@ def _valid(code: str, kind: str) -> bool:
     return len(code) >= 6  # CODE128: has its own internal checksum
 
 
+def _rotate(img: np.ndarray, angle: float) -> np.ndarray:
+    """Rotate without cropping corners (canvas grows to fit)."""
+    h, w = img.shape[:2]
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+    cos, sin = abs(m[0, 0]), abs(m[0, 1])
+    nw, nh = int(h * sin + w * cos), int(h * cos + w * sin)
+    m[0, 2] += nw / 2 - w / 2
+    m[1, 2] += nh / 2 - h / 2
+    return cv2.warpAffine(img, m, (nw, nh), flags=cv2.INTER_LINEAR, borderValue=255)
+
+
 class BarcodeReader:
     def __init__(self) -> None:
         self._cv = cv2.barcode.BarcodeDetector() if hasattr(cv2, "barcode") else None
@@ -115,6 +126,11 @@ class BarcodeReader:
                 up = cv2.resize(gray, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
                 blur = cv2.GaussianBlur(up, (0, 0), 2)
                 yield primary, cv2.addWeighted(up, 1.6, blur, -0.6, 0)
+            # Tilted barcode: ZBar scans rows and columns, so a code held at ~45° is missed.
+            # Rotated copies are cheap on a crop and fix most hand-held angles.
+            if max(h, w) <= 800:
+                for angle in (45, -45):
+                    yield primary, _rotate(gray, angle)
             if thorough and primary is not self._opencv and self._cv is not None:
                 yield self._opencv, gray
 

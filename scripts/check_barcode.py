@@ -25,6 +25,18 @@ from pantry.vision.barcode import BarcodeReader  # noqa: E402
 from pantry.vision.camera import Camera  # noqa: E402
 
 
+def best_tile_sharpness(gray, tile: int = 96) -> float:
+    """Focus score of the most detailed region (the barcode), not the whole frame —
+    a plain wall in the background would otherwise drag the average to ~0."""
+    small = cv2.resize(gray, (640, int(640 * gray.shape[0] / gray.shape[1])))
+    lap = cv2.Laplacian(small, cv2.CV_64F)
+    best = 0.0
+    for y in range(0, lap.shape[0] - tile + 1, tile // 2):
+        for x in range(0, lap.shape[1] - tile + 1, tile // 2):
+            best = max(best, float(lap[y:y + tile, x:x + tile].var()))
+    return best
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--res", default="1280x720")
@@ -44,9 +56,12 @@ def main() -> None:
         while time.time() < t_end:
             _, frame = cam.read()
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            sharp = cv2.Laplacian(gray, cv2.CV_64F).var()
+            sharp = best_tile_sharpness(gray)
             t0 = time.perf_counter()
             hits = reader.read(frame, thorough=args.thorough)
+            if not hits:  # like the scanner's ROI: centre crop gets upscale + rotation passes
+                H, W = gray.shape
+                hits = reader.read(frame[H // 4:3 * H // 4, W // 4:3 * W // 4])
             ms = (time.perf_counter() - t0) * 1000
             cv2.imwrite(str(out), frame)
             codes = [hit.code for hit in hits]
@@ -58,8 +73,9 @@ def main() -> None:
         cam.stop()
     print(f"\nsnapshot: {out}  (open http://<pi-ip>:8000/images/snapshot.jpg)")
     print("result:", ", ".join(sorted(found)) if found else
-          "no barcode decoded — check the snapshot: sharpness < 100 usually means out of focus "
-          "(move the product further away) or motion blur.")
+          "no barcode decoded — open the snapshot: can you count the individual bars? If they "
+          "smear together the lens can't focus that close (move further away / more light); if "
+          "the barcode is tiny, bring it closer or use --res 1920x1080.")
 
 
 if __name__ == "__main__":
