@@ -14,24 +14,40 @@ echo "==> $MODEL ($ARCH)"
 # Debian 13 "Trixie" renamed some libraries (64-bit time_t transition on 32-bit ARM):
 # libzbar0 -> libzbar0t64, libglib2.0-0 -> libglib2.0-0t64. Pick whichever exists.
 pick() {
+  local p cand
   for p in "$@"; do
-    if apt-cache policy "$p" 2>/dev/null | grep -q 'Candidate: [0-9]'; then echo "$p"; return; fi
+    # read into a variable first: `apt-cache | grep -q` + pipefail = false negatives (SIGPIPE)
+    cand="$(apt-cache policy "$p" 2>/dev/null | awk '/Candidate:/ {print $2}')"
+    if [ -n "$cand" ] && [ "$cand" != "(none)" ]; then echo "$p"; return; fi
   done
   echo "    warning: none of [$*] is available" >&2
+}
+
+# Raspbian downloads go through a mirror redirector; a stale local mirror answers 404.
+# Retrying makes the redirector pick other mirrors for the missing files.
+apt_install() {
+  local i
+  for i in 1 2 3 4; do
+    if sudo apt-get install -y --fix-missing --no-install-recommends "$@"; then return 0; fi
+    echo "    apt attempt $i failed (usually a stale mirror) - retrying..."
+    sleep 5; sudo apt-get update -y >/dev/null || true
+  done
+  echo "ERROR: could not download packages. Run the script again in a few minutes." >&2
+  return 1
 }
 
 echo "==> System packages"
 sudo apt-get update -y
 PKGS="python3-venv python3-dev alsa-utils v4l-utils $(pick libzbar0t64 libzbar0) $(pick libgl1) $(pick libglib2.0-0t64 libglib2.0-0)"
 echo "    installing: $PKGS"
-sudo apt-get install -y $PKGS
+apt_install $PKGS
 
 echo "==> Python environment (.venv)"
 if [ "$ARCH" = "armv7l" ] || [ "$ARCH" = "armv6l" ]; then
   # 32-bit OS: PyPI has no OpenCV / ONNX Runtime wheels for 32-bit ARM. Use Debian's
   # OpenCV and let the detector fall back to OpenCV's DNN module for YOLO.
   echo "    32-bit OS detected. It works, but the 64-bit OS is faster and recommended."
-  sudo apt-get install -y python3-opencv python3-numpy
+  apt_install python3-opencv python3-numpy
   python3 -m venv --system-site-packages .venv
   .venv/bin/pip install --upgrade pip wheel
   grep -viE '^(opencv|numpy)' requirements.txt > /tmp/pantry-req.txt
