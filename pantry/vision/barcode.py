@@ -93,30 +93,43 @@ class BarcodeReader:
             hits.append(BarcodeHit(code, kind or "EAN", rect))
         return hits
 
-    def read(self, frame: np.ndarray) -> list[BarcodeHit]:
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
-        def candidates():
-            yield gray
-            # Barcode held close to the lens: decoders prefer ~2-3 px per bar module.
-            yield cv2.resize(gray, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
-            # Barcode far away / small: upscale + unsharp mask.
-            up = cv2.resize(gray, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
-            blur = cv2.GaussianBlur(up, (0, 0), 2)
-            yield cv2.addWeighted(up, 1.6, blur, -0.6, 0)
+    def read(self, frame: np.ndarray, thorough: bool = False) -> list[BarcodeHit]:
+        """Decode retail barcodes. Cheapest passes first; stop at the first hit.
 
-        for img in candidates():
-            for decoder in (self._zbar, self._opencv):
-                try:
-                    hits = [h for h in decoder(img) if _valid(h.code, h.kind)]
-                except Exception as exc:  # decoder hiccups must never kill the loop
-                    log.debug("decoder error: %s", exc)
-                    hits = []
-                if hits:
-                    seen, out = set(), []
-                    for h in hits:
-                        code = normalize(h.code)
-                        if code not in seen:
-                            seen.add(code)
-                            out.append(BarcodeHit(code, h.kind, h.rect))
-                    return out
+        Budget matters on a Pi 3: running every decoder at every scale on a
+        720p frame measured ~2.4 s. So: one primary decoder (pyzbar when
+        available), the upscale pass only on small crops (the motion-gate ROI),
+        and the slow OpenCV detector only as a fallback or with thorough=True.
+        """
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
+        primary = self._zbar if _pyzbar is not None else self._opencv
+        h, w = gray.shape[:2]
+
+        def passes():
+            yield primary, gray
+            # Barcode held close to the lens: decoders prefer ~2-3 px per bar module.
+            if max(h, w) >= 480:
+                yield primary, cv2.resize(gray, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+            # Barcode far away / small: upscale + unsharp mask — only cheap on a crop.
+            if max(h, w) <= 800:
+                up = cv2.resize(gray, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
+                blur = cv2.GaussianBlur(up, (0, 0), 2)
+                yield primary, cv2.addWeighted(up, 1.6, blur, -0.6, 0)
+            if thorough and primary is not self._opencv and self._cv is not None:
+                yield self._opencv, gray
+
+        for decoder, img in passes():
+            try:
+                hits = [hit for hit in decoder(img) if _valid(hit.code, hit.kind)]
+            except Exception as exc:  # decoder hiccups must never kill the loop
+                log.debug("decoder error: %s", exc)
+                hits = []
+            if hits:
+                seen, out = set(), []
+                for hit in hits:
+                    code = normalize(hit.code)
+                    if code not in seen:
+                        seen.add(code)
+                        out.append(BarcodeHit(code, hit.kind, hit.rect))
+                return out
         return []

@@ -28,7 +28,8 @@ from pantry.vision.camera import Camera  # noqa: E402
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--res", default="1280x720")
-    ap.add_argument("--seconds", type=int, default=15)
+    ap.add_argument("--seconds", type=int, default=20)
+    ap.add_argument("--thorough", action="store_true", help="also try the slow OpenCV decoder")
     args = ap.parse_args()
     w, h = (int(v) for v in args.res.lower().split("x"))
     cfg = load()
@@ -45,14 +46,14 @@ def main() -> None:
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             sharp = cv2.Laplacian(gray, cv2.CV_64F).var()
             t0 = time.perf_counter()
-            hits = reader.read(frame)
+            hits = reader.read(frame, thorough=args.thorough)
             ms = (time.perf_counter() - t0) * 1000
             cv2.imwrite(str(out), frame)
             codes = [hit.code for hit in hits]
             found.update(codes)
             print(f"{'FOUND ' + ','.join(codes) if codes else 'no barcode':<28} "
                   f"sharpness {sharp:6.0f}  brightness {gray.mean():5.0f}  decode {ms:4.0f} ms")
-            time.sleep(1)
+            time.sleep(0.3)
     finally:
         cam.stop()
     print(f"\nsnapshot: {out}  (open http://<pi-ip>:8000/images/snapshot.jpg)")
