@@ -21,7 +21,12 @@ def main() -> None:
     # SSE connections hold a thread each, so give the pool some headroom.
     # send_bytes=1: waitress otherwise holds output until ~18 KB has accumulated, which
     # silently delays the small Server-Sent Events that push new scans to the phone.
-    serve(app, host=cfg.host, port=cfg.port, threads=12, channel_timeout=120, send_bytes=1)
+    opts = dict(host=cfg.host, port=cfg.port, threads=12, channel_timeout=120)
+    try:
+        serve(app, **opts, send_bytes=1)
+    except (TypeError, ValueError) as exc:  # option renamed/removed in some waitress version
+        logging.warning("waitress rejected send_bytes (%s); live updates may lag", exc)
+        serve(app, **opts)
 
 
 if __name__ == "__main__":
