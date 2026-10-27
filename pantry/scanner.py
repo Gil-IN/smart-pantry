@@ -155,7 +155,9 @@ class Scanner:
                 if self.debug and now - last_preview >= 0.5:
                     self._debug_view(frame, reading)
                     last_preview = now
-                    if cv2.waitKey(1) & 0xFF == ord("q"):
+                    # Only touch the GUI when a screen is attached; over SSH the
+                    # live view goes to /dev/shm and the web app instead.
+                    if os.environ.get("DISPLAY") and cv2.waitKey(1) & 0xFF == ord("q"):
                         break
 
                 # Idle duty-cycle: when nothing happens, run at idle_fps to keep the CPU cool.
