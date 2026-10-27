@@ -77,7 +77,7 @@ class Config:
     # Max time spent trying to identify one object (seconds). Pi 3 YOLO needs ~2 frames.
     scan_timeout: float = field(default_factory=lambda: _env("SCAN_TIMEOUT", 4.0))
     # If an item is left in view this long after a scan, absorb it into the background.
-    cooldown_timeout: float = field(default_factory=lambda: _env("COOLDOWN_TIMEOUT", 20.0))
+    cooldown_timeout: float = field(default_factory=lambda: _env("COOLDOWN_TIMEOUT", 60.0))
     # Background learning rate while idle (0..1).
     background_alpha: float = field(default_factory=lambda: _env("BACKGROUND_ALPHA", 0.05))
     # Loop rate while idle — keeps CPU low (frames per second).

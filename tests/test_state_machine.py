@@ -77,7 +77,7 @@ class StateMachineTest(unittest.TestCase):
     def test_item_left_on_counter_is_absorbed(self):
         _, t = run(self.sm, [(0.5, 0.2, 0.3), (0.5, 0.001, 0.3)])
         self.sm.scan_succeeded(t)
-        actions, _ = run(self.sm, [(20.3, 0.0, 0.3)], t0=t)  # presence drops to 0 after the reset in real life
+        actions, _ = run(self.sm, [(60.3, 0.0, 0.3)], t0=t)  # presence drops to 0 after the reset in real life
         self.assertEqual(actions.count(Action.RESET_BACKGROUND), 1)
         self.assertNotIn(Action.SCAN, actions)
         self.assertIn((State.COOLDOWN, State.IDLE), [(o, n) for _, o, n in self.sm.transitions])

@@ -198,7 +198,8 @@ class Scanner:
             if found:
                 self.stats["scans"] += 1
                 self.speaker.play("success")
-                self.sm.scan_succeeded(t)
+                # cooldown starts when the beep sounds, not when the (slow) inference began
+                self.sm.scan_succeeded(time.monotonic())
         elif action is Action.GIVE_UP:
             log.info("nothing identified within %.1fs", self.cfg.scan_timeout)
             if self.cfg.unknown_fallback and reading.presence_bbox:

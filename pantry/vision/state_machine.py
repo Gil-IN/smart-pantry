@@ -44,7 +44,7 @@ class Thresholds:
     settle_seconds: float = 0.35
     clear_seconds: float = 0.6
     scan_timeout: float = 4.0
-    cooldown_timeout: float = 20.0
+    cooldown_timeout: float = 60.0
 
     @classmethod
     def from_config(cls, cfg) -> "Thresholds":

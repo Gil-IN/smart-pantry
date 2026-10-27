@@ -67,7 +67,7 @@ These two signals give three useful behaviours:
 
 - **Scan only sharp frames.** Barcode and YOLO run only in `SCANNING`, on a frame where an object is present *and* still.
 - **Count each item once, without timers.** `COOLDOWN` waits until the object *leaves* the view. Holding one yoghurt for 10 s registers it once, and showing three yoghurts in a row registers three. There is no fragile "same barcode within N seconds" logic.
-- **Recover on its own.** A lights-on event (the whole frame changes, then holds) resets the background. An item left on the counter is absorbed into the background after 20 s.
+- **Recover on its own.** A lights-on event (the whole frame changes, then holds) resets the background. An item left on the counter is absorbed into the background after 60 s.
 
 The state machine is pure logic with no OpenCV and no I/O, so it is unit-tested with synthetic `(time, motion, presence)` sequences.
 
