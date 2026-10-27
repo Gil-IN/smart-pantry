@@ -81,8 +81,8 @@ function renderGrid() {
   const chef = $("#chefBtn");
   chef.dataset.urgent = urgent > 0;
   $("#chefText").textContent = urgent > 0
-    ? `Cook ${urgent} item${urgent === 1 ? "" : "s"} before ${urgent === 1 ? "it spoils" : "they spoil"}`
-    : "Ideas for what to cook";
+    ? `Use up ${urgent} item${urgent === 1 ? "" : "s"}`
+    : "What to cook";
 }
 
 async function loadItems() {
@@ -231,6 +231,43 @@ $("#addForm").addEventListener("submit", async (e) => {
     toast(`${it.name} added`);
     scheduleRefresh();
   } catch (err) { toast(err.message); }
+});
+
+/* ------------------------------------------------------------------ scan with the phone */
+// Opens the phone's own camera app (autofocus), so it works over plain http on the LAN,
+// where live camera access (getUserMedia) would be blocked without HTTPS.
+async function shrink(file, max = 2000) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((res) => c.toBlob(res, "image/jpeg", 0.92));
+}
+$("#scanInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const btn = e.target.closest("label");
+  btn.classList.add("busy");
+  toast("Reading barcode…");
+  try {
+    let blob = file;
+    try { blob = await shrink(file); } catch { /* old browser: send the original */ }
+    const fd = new FormData();
+    fd.append("photo", blob, "scan.jpg");
+    const res = await fetch("/api/scan", { method: "POST", body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Scan failed (${res.status})`);
+    if (navigator.vibrate) navigator.vibrate(30);
+    toast(`Added ${data.items.map((i) => i.name).join(", ")}`);
+    scheduleRefresh();
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.classList.remove("busy");
+  }
 });
 
 /* ------------------------------------------------------------------ chef */

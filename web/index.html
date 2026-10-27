@@ -51,9 +51,13 @@
 
   <div class="dock">
     <button class="fab-add" type="button" data-open="addDialog" aria-label="Add an item by hand">+</button>
+    <label class="fab-add fab-scan" aria-label="Scan a barcode with this phone's camera">
+      <span aria-hidden="true">📷</span>
+      <input id="scanInput" type="file" accept="image/*" capture="environment" hidden>
+    </label>
     <button class="chef" id="chefBtn" type="button">
       <span class="chef-icon" aria-hidden="true">👩‍🍳</span>
-      <span id="chefText">Ideas for what to cook</span>
+      <span id="chefText">What to cook</span>
     </button>
   </div>
 

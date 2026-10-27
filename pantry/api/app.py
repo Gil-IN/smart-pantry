@@ -40,6 +40,7 @@ def create_app(cfg: Config | None = None) -> Flask:
     cfg = cfg or load()
     app = Flask(__name__, static_folder=None)
     app.config["PANTRY"] = cfg
+    app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # phone photos
     c = db.open_db(cfg.db_path)  # create schema + seed staples on first run
     c.close()
 
@@ -214,6 +215,44 @@ def create_app(cfg: Config | None = None) -> Flask:
     def last_recipes():
         value, _ = db.kv_get(conn(), "last_recipes")
         return jsonify(value or {})
+
+    # ------------------------------------------------------------------ phone scan
+    def registry():
+        if "REGISTRY" not in app.config:
+            from ..services.registry import Registry
+            app.config["REGISTRY"] = Registry(cfg)
+        return app.config["REGISTRY"]
+
+    @app.post("/api/scan")
+    def scan_photo():
+        """Fallback scanner: a photo taken with the phone's camera (autofocus) is
+        decoded here with the same decoder and registered like a camera scan."""
+        import cv2
+        import numpy as np
+
+        from ..vision.barcode import BarcodeReader, _rotate
+
+        f = request.files.get("photo")
+        if f is None:
+            abort(400, description="send the picture as multipart field 'photo'")
+        img = cv2.imdecode(np.frombuffer(f.read(), np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            abort(400, description="that file is not an image")
+        h, w = img.shape[:2]
+        if max(h, w) > 2000:  # keep a Pi 3 fast and within memory
+            s_ = 2000 / max(h, w)
+            img = cv2.resize(img, (int(w * s_), int(h * s_)), interpolation=cv2.INTER_AREA)
+        reader = BarcodeReader()
+        hits = reader.read(img, thorough=True)
+        for angle in (45, -45):
+            if hits:
+                break
+            hits = reader.read(_rotate(img, angle))
+        if not hits:
+            return jsonify(error="No barcode found. Fill the frame with the barcode, keep it sharp, and try again."), 422
+        ids = [registry().register_barcode(hit.code, img, hit.rect) for hit in hits]
+        now = db.now()
+        return jsonify(items=[serialize(db.get_item(conn(), i), now) for i in ids]), 201
 
     @app.post("/api/recipes/cook")
     def cook():

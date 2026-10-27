@@ -103,5 +103,50 @@ class ApiTest(unittest.TestCase):
         self.assertTrue(self.client.get("/api/status").json["scanner"]["online"])
 
 
+class PhoneScanTest(unittest.TestCase):
+    def setUp(self):
+        import cv2
+
+        from pantry.services.registry import Registry
+
+        from .helpers import render_ean13
+        from .test_services import FakeOFF
+
+        self.cfg, _ = temp_config()
+        self.app = create_app(self.cfg)
+        self.app.config["REGISTRY"] = Registry(self.cfg, off=FakeOFF(None))
+        self.client = self.app.test_client()
+        self.png = cv2.imencode(".png", render_ean13("7290000066318", module=3))[1].tobytes()
+        self.tilted = cv2.imencode(".png", cv2.warpAffine(
+            render_ean13("7290000066318", module=4),
+            cv2.getRotationMatrix2D((640, 360), 40, 1.0), (1280, 720), borderValue=(110, 110, 110)))[1].tobytes()
+
+    def post(self, data):
+        import io
+        return self.client.post("/api/scan", data={"photo": (io.BytesIO(data), "p.png")},
+                                content_type="multipart/form-data")
+
+    def test_photo_with_barcode_is_registered(self):
+        r = self.post(self.png)
+        self.assertEqual(r.status_code, 201, r.json)
+        self.assertEqual(r.json["items"][0]["barcode"], "7290000066318")
+        self.assertEqual(len(self.client.get("/api/items").json), 1)
+
+    def test_tilted_photo(self):
+        r = self.post(self.tilted)
+        self.assertEqual(r.status_code, 201, r.json)
+
+    def test_photo_without_barcode(self):
+        import cv2
+        import numpy as np
+        blank = cv2.imencode(".png", np.full((400, 600, 3), 200, np.uint8))[1].tobytes()
+        r = self.post(blank)
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("No barcode", r.json["error"])
+
+    def test_not_an_image(self):
+        self.assertEqual(self.post(b"hello").status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()
