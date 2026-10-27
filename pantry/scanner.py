@@ -82,9 +82,13 @@ class Scanner:
 
     def identify(self, frame: np.ndarray, reading: MotionReading) -> bool:
         roi, ox, oy = self.roi(frame, reading.presence_bbox)
-        hits = self.barcodes.read(roi)
-        if not hits and roi is not frame:
-            hits = self.barcodes.read(frame)  # bbox can clip a barcode at the edge of the item
+        hits = []
+        if self.cfg.camera_barcodes:
+            t0 = time.perf_counter()
+            hits = self.barcodes.read(roi)
+            if not hits and roi is not frame:
+                hits = self.barcodes.read(frame)  # bbox can clip a barcode at the edge of the item
+            self.stats["barcode_ms"] = round((time.perf_counter() - t0) * 1000)
         if hits:
             for h in hits:
                 item_id = self.registry.register_barcode(h.code, frame, reading.presence_bbox)
@@ -94,13 +98,17 @@ class Scanner:
 
         if self.detector and self.detector.ready:
             dets = [d.shifted(ox, oy) for d in self.detector.detect(roi)]
+            log.info("yolo %.0f ms on %dx%d: %s", self.detector.last_latency_ms, roi.shape[1], roi.shape[0],
+                     ", ".join(f"{d.label} {d.confidence:.2f}" for d in dets[:3]) or "nothing")
             if not dets:
                 self._vote_label, self._vote_count = None, 0
                 return False
             top = dets[0].label
             self._vote_count = self._vote_count + 1 if top == self._vote_label else 1
             self._vote_label = top
-            if self._vote_count >= 2:
+            # Two-frame consensus guards against one-off false positives; a confident
+            # single detection is accepted directly (on a Pi 3 a frame can take seconds).
+            if self._vote_count >= 2 or dets[0].confidence >= self.cfg.yolo_single_conf:
                 for label, group in group_by_label(dets).items():
                     item_id = self.registry.register_produce(label, group, frame)
                     self.last_item = {"id": item_id, "kind": "produce", "label": label}
@@ -182,6 +190,7 @@ class Scanner:
         elif action is Action.SCAN:
             try:
                 found = self.identify(frame, reading)
+                self.motion.reset_prev()  # identification is slow: don't diff against a stale frame
             except Exception:
                 log.exception("identification failed")
                 self.speaker.play("error")

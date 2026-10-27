@@ -83,6 +83,12 @@ class MotionDetector:
         if self._background is not None and getattr(self, "_last_gray", None) is not None:
             cv2.accumulateWeighted(self._last_gray, self._background, alpha)
 
+    def reset_prev(self) -> None:
+        """Forget the previous frame. Call after a slow step (inference): the next
+        frame would otherwise be compared with one taken seconds earlier and any
+        small drift would look like motion."""
+        self._prev = None
+
     def reset_background(self) -> None:
         """Snap the background to the latest frame (lighting change / object left in view)."""
         if getattr(self, "_last_gray", None) is not None:

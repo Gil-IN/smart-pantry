@@ -69,7 +69,9 @@ if grep -q "Raspberry Pi 3" <<<"$MODEL"; then
   echo "==> Pi 3 detected: applying low-memory settings to .env"
   grep -q '^CAMERA_FPS=' .env || echo "CAMERA_FPS=10" >> .env
   grep -q '^IDLE_FPS=' .env   || echo "IDLE_FPS=5" >> .env
-  grep -q '^SCAN_TIMEOUT=' .env || echo "SCAN_TIMEOUT=4.5" >> .env
+  grep -q '^SCAN_TIMEOUT=' .env || echo "SCAN_TIMEOUT=8" >> .env
+  # 640x480 cuts MJPG decoding + motion cost ~3x; YOLO runs at 320 px anyway.
+  grep -q '^CAMERA_WIDTH=' .env && sed -i 's/^CAMERA_WIDTH=.*/CAMERA_WIDTH=640/; s/^CAMERA_HEIGHT=.*/CAMERA_HEIGHT=480/' .env
 fi
 
 echo "==> Permissions for camera and audio"

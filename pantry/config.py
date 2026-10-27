@@ -90,6 +90,12 @@ class Config:
     yolo_conf: float = field(default_factory=lambda: _env("YOLO_CONF", 0.45))
     # Save a crop + register "Unknown item" when nothing could be identified.
     unknown_fallback: bool = field(default_factory=lambda: _env("UNKNOWN_FALLBACK", True))
+    # Decode barcodes from the Pi camera. Turn off for fixed-focus webcams that can't
+    # resolve a barcode at hand-held distance (use the phone 📷 instead) — saves CPU.
+    camera_barcodes: bool = field(default_factory=lambda: _env("CAMERA_BARCODES", True))
+    # Accept a produce detection from a single frame at or above this confidence
+    # (below it, the same label must win on two consecutive frames).
+    yolo_single_conf: float = field(default_factory=lambda: _env("YOLO_SINGLE_CONF", 0.6))
 
     # ---- audio -----------------------------------------------------------
     audio_enabled: bool = field(default_factory=lambda: _env("AUDIO_ENABLED", True))
