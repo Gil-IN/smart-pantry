@@ -138,6 +138,9 @@ class Scanner:
                 action = self.sm.step(t0, reading.motion_ratio, reading.presence_ratio)
                 if self.sm.state is State.SCANNING and prev_state is not State.SCANNING:
                     self._vote_label, self._vote_count = None, 0
+                if self.sm.state is not prev_state:  # visible in journalctl: what the gate sees
+                    log.info("state %s → %s  (motion %.3f, presence %.3f)", prev_state.value,
+                             self.sm.state.value, reading.motion_ratio, reading.presence_ratio)
                 self._handle(action, frame, reading, t0)
 
                 frames += 1
@@ -188,6 +191,7 @@ class Scanner:
                 self.speaker.play("success")
                 self.sm.scan_succeeded(t)
         elif action is Action.GIVE_UP:
+            log.info("nothing identified within %.1fs", self.cfg.scan_timeout)
             if self.cfg.unknown_fallback and reading.presence_bbox:
                 self.last_item = {"id": self.registry.register_unknown(frame, reading.presence_bbox),
                                   "kind": "unknown"}
