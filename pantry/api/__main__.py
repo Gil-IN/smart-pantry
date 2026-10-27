@@ -19,7 +19,9 @@ def main() -> None:
         return
     logging.info("serving on http://%s:%d", cfg.host, cfg.port)
     # SSE connections hold a thread each, so give the pool some headroom.
-    serve(app, host=cfg.host, port=cfg.port, threads=12, channel_timeout=120)
+    # send_bytes=1: waitress otherwise holds output until ~18 KB has accumulated, which
+    # silently delays the small Server-Sent Events that push new scans to the phone.
+    serve(app, host=cfg.host, port=cfg.port, threads=12, channel_timeout=120, send_bytes=1)
 
 
 if __name__ == "__main__":

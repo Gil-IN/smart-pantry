@@ -449,3 +449,5 @@ loadStatus();
 connectStream();
 setInterval(loadStatus, 5000);
 setInterval(loadItems, 60000); // freshness bars drain over time
+// Phones pause background tabs and drop the event stream: catch up when the app is shown again.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadItems(); loadStatus(); } });
